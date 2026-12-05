@@ -108,7 +108,7 @@ def test_get_market_cap_bonus():
 
 
 def test_calculate_base_score_csv():
-    # Perfect scenario (Max 160 base score)
+    # Perfect scenario (Max 150 base score)
     score = calculate_base_score_csv(
         roe=20.0,
         roic=15.0,
@@ -120,8 +120,9 @@ def test_calculate_base_score_csv():
         relative_52w=20.0,
         payout_ratio_total=80.0,
         payout_ratio=45.0,
+        net_cash_multiple=0.8,
     )
-    assert score == 160
+    assert score == 150
 
     # Bad scenario
     score_bad = calculate_base_score_csv(
@@ -134,9 +135,9 @@ def test_calculate_base_score_csv():
         pbr=9.0,  # -15
         relative_52w=95.0,  # 0
         payout_ratio_total=-1.0,  # -5
-        payout_ratio=-5.0,  # -15
+        payout_ratio=-5.0,  # 0 (no payout ratio score)
     )
-    assert score_bad == -115
+    assert score_bad == -100
 
     # None values fallback
     score_none = calculate_base_score_csv(
@@ -180,3 +181,82 @@ def test_load_and_analyze_csv():
 
     for i in range(len(data_new) - 1):
         assert data_new[i].score >= data_new[i + 1].score
+
+
+def test_load_and_analyze_csv_with_new_metrics(tmp_path: Path):
+    """Test loading CSV with new Monex indicators (総還元利回り, EV/EBITDA)."""
+    csv_file = tmp_path / "screening_new.csv"
+    csv_content = (
+        '"コード","会社名","市場","業種","[基本項目]直近終値(円)","[基礎条件]時価総額(億円)",'
+        '"[指標]予想PER(倍)","[指標]EV/EBITDA(倍)","[指標]実績ROE(%)","[指標]ROIC(%)",'
+        '"[指標]予想配当利回り(%)","[指標]予想PEGレシオ(倍)","[指標]3年配当成長率(%)",'
+        '"[株価]52週株価相対水準","[指標]総還元性向(%)","[指標]総還元利回り(前期実績)(%)"\n'
+        '"8035","東京エレクトロン","東プ","電気機器","30000","140000","22.5","14.2","28.5","22.0","2.2","1.1","25.0","45.0","50.0","4.8"\n'
+        '"9984","ソフトバンクＧ","東プ","情報・通信業","9000","130000","15.0","18.0","-","12.0","0.5","2.0","0.0","60.0","20.0","3.5"\n'
+    )
+    csv_file.write_text(csv_content, encoding="cp932")
+
+    data = load_and_analyze_csv(str(csv_file))
+    assert len(data) == 2
+
+    tel = next(s for s in data if s.ticker == "8035.T")
+    assert tel.shareholder_yield == 4.8
+    assert tel.ev_ebitda == 14.2
+    assert tel.roe == 28.5
+    assert tel.roic == 22.0
+    assert tel.score > 0
+
+
+def test_load_and_analyze_csv_with_peg_guard_and_financial_fallback(
+    tmp_path: Path,
+):
+    """Test that PEG anomaly guard and financial sector ROIC fallback apply in CSV analysis."""
+    csv_file = tmp_path / "screening_test.csv"
+    csv_content = (
+        '"コード","会社名","市場","業種","[基本項目]直近終値(円)","[基礎条件]時価総額(億円)",'
+        '"[指標]予想PER(倍)","[指標]EV/EBITDA(倍)","[指標]実績ROE(%)","[指標]ROIC(%)",'
+        '"[指標]予想配当利回り(%)","[指標]予想PEGレシオ(倍)","[指標]3年配当成長率(%)",'
+        '"[株価]52週株価相対水準","[指標]総還元性向(%)","[指標]総還元利回り(前期実績)(%)"\n'
+        # Tokio Marine: Insurance, missing ROE, strong ROIC 12.47%
+        '"8766","東京海上Ｈ","東プ","保険業","525.7","150000","18.2","9.8","","12.47","","0.32","29.63","81.6","193.9","7.29"\n'
+        # Park24: Extremely low PEG 0.04
+        '"4666","パーク２４","東プ","不動産業","1743","2981","6.8","5.2","18.06","9.37","","0.04","","7.7","32.2","1.66"\n'
+    )
+    csv_file.write_text(csv_content, encoding="cp932")
+
+    data = load_and_analyze_csv(str(csv_file))
+    assert len(data) == 2
+
+    tm = next(s for s in data if s.ticker == "8766.T")
+    assert tm.roe is None
+    assert tm.roic == 12.47
+    # Should get high score due to ROIC fallback for insurance
+    assert tm.score > 0
+
+    p24 = next(s for s in data if s.ticker == "4666.T")
+    assert p24.peg_ratio == 0.04
+    # Both stocks processed correctly
+    assert p24.score > 0
+
+
+def test_load_and_analyze_csv_missing_essential_columns(tmp_path: Path) -> None:
+    """Test that missing essential columns (code, name, price) raise ValueError."""
+    import pytest
+
+    # Missing "会社名"
+    csv_missing_name = tmp_path / "missing_name.csv"
+    csv_missing_name.write_text(
+        '"コード","市場","[基本項目]直近終値(円)"\n"7203","東プ","2500"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Essential column mapped to name"):
+        load_and_analyze_csv(str(csv_missing_name))
+
+    # Missing "コード"
+    csv_missing_code = tmp_path / "missing_code.csv"
+    csv_missing_code.write_text(
+        '"会社名","市場","[基本項目]直近終値(円)"\n"トヨタ","東プ","2500"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Essential column mapped to code"):
+        load_and_analyze_csv(str(csv_missing_code))

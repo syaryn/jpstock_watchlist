@@ -8,12 +8,13 @@ dependencies = [
     "pandas>=3.0.2",
     "pydantic>=2.13.3",
     "rich>=15.0.0",
-    "tabulate>=0.10.0",
+    "yfinance>=1.7.0",
 ]
 
 [project.scripts]
 jpstock = "jpstock_watchlist.cli:main"
 jpstock-watchlist = "jpstock_watchlist.cli:main"
+jpstock-us = "jpstock_watchlist.us_cli:main"
 
 [dependency-groups]
 dev = [

@@ -1,15 +1,18 @@
-"""Markdown and Rich table formatter for stock watchlist data."""
+"""Markdown and Rich table formatter for Japanese stock watchlist data."""
 
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-from rich import box
 from rich.table import Table
 
-from jpstock_watchlist.models import CSVStockData
+from .base_formatter import (
+    ColumnDef,
+    format_cell,
+    render_markdown_table,
+    render_rich_table,
+    save_markdown_report,
+)
+from .models import CSVStockData
 
-JST = ZoneInfo("Asia/Tokyo")
 NISA_GROWTH_LIMIT_JPY = 2_400_000
 
 
@@ -31,256 +34,184 @@ def format_market_cap(value: float | str | None) -> str:
     return f"{value:,.0f}円"
 
 
-def format_cell(val: float | None, style_type: str) -> str:
-    """Format metric value for consistent display."""
-    if val is None:
-        return "-"
+def _get_jp_columns() -> list[ColumnDef]:
+    """Return standard column definitions for Japanese stock watchlist."""
+    return [
+        ColumnDef("コード", lambda s: s.ticker, ":---", "left", "bold"),
+        ColumnDef("会社名", lambda s: s.name, ":---", "left"),
+        ColumnDef("市場", lambda s: s.market, ":---", "left"),
+        ColumnDef(
+            "JPX400",
+            lambda s: "〇" if s.is_jpx400 else "-",  # noqa: RUF001
+            ":---",
+            "center",
+        ),
+        ColumnDef("業種", lambda s: s.sector, ":---", "left"),
+        ColumnDef(
+            "直近終値",
+            lambda s: format_cell(s.current_price, "times"),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "時価総額",
+            lambda s: format_market_cap(s.market_cap),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "実績ROE",
+            lambda s: format_cell(s.roe, "percent"),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "ROIC",
+            lambda s: format_cell(s.roic, "percent"),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "総還元利回り",
+            lambda s: format_cell(
+                s.shareholder_yield
+                if s.shareholder_yield is not None
+                else s.dividend_yield,
+                "percent",
+            ),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "予想PEGレシオ",
+            lambda s: format_cell(s.peg_ratio, "times"),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "3年配当成長率",
+            lambda s: format_cell(s.div_growth_3y, "percent"),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "予想PER",
+            lambda s: format_cell(s.predicted_per, "times"),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "EV/EBITDA",
+            lambda s: format_cell(
+                s.ev_ebitda if s.ev_ebitda is not None else s.pbr,
+                "times",
+            ),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "52週株価相対水準",
+            lambda s: format_cell(s.relative_52w, "percent_1d"),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "総還元性向",
+            lambda s: format_cell(s.payout_ratio_total, "percent_1d"),
+            "---:",
+            "right",
+        ),
+        ColumnDef(
+            "ネットキャッシュ倍率",
+            lambda s: format_cell(s.net_cash_multiple, "times"),
+            "---:",
+            "right",
+        ),
+        ColumnDef("スコア", lambda s: str(s.score), "---:", "right"),
+    ]
 
-    if style_type == "percent":
-        return f"{val:.2f}%"
-    elif style_type == "percent_1d":
-        return f"{val:.1f}%"
-    elif style_type == "percent_signed":
-        return f"{val:+.1f}%"
-    elif style_type == "sigma":
-        return f"{val:+.2f}σ"  # noqa: RUF001
-    elif style_type == "times":
-        return f"{val:.2f}"
 
-    return str(val)
+def _get_jp_rich_columns() -> list[ColumnDef]:
+    """Return Rich-specific column definitions (with shorter header labels)."""
+    cols = _get_jp_columns()
+    # Shorter headers for Rich terminal view
+    label_replacements = {
+        "総還元利回り": "総還元%",
+        "予想PEGレシオ": "予想PEG",
+        "3年配当成長率": "3年配当成長",
+        "52週株価相対水準": "52週水準",
+        "ネットキャッシュ倍率": "NC倍率",
+    }
+    rich_cols = []
+    for c in cols:
+        new_header = label_replacements.get(c.header, c.header)
+        style = c.rich_style
+        rich_cols.append(
+            ColumnDef(
+                header=new_header,
+                get_value=c.get_value,
+                align=c.align,
+                rich_justify=c.rich_justify,
+                rich_style=style,
+            )
+        )
+    return rich_cols
+
+
+def _calc_jp_stock_cost(s: CSVStockData) -> float | None:
+    return s.current_price * 100 if s.current_price is not None else None
 
 
 def format_markdown_table(data: list[CSVStockData]) -> str:
     """Format CSV stock data as markdown table with a 2.4 million JPY boundary."""
-    headers = [
-        "コード",
-        "会社名",
-        "市場",
-        "JPX400",
-        "業種",
-        "直近終値",
-        "時価総額",
-        "実績ROE",
-        "ROIC",
-        "予想配当利回り",
-        "予想PEGレシオ",
-        "3年配当成長率",
-        "予想PER",
-        "PBR",
-        "52週株価相対水準",
-        "配当性向",
-        "総還元性向",
-        "スコア",
-    ]
-
-    aligns = [
-        ":---",
-        ":---",
-        ":---",
-        ":---",
-        ":---",
-        "---:",
-        "---:",
-        "---:",
-        "---:",
-        "---:",
-        "---:",
-        "---:",
-        "---:",
-        "---:",
-        "---:",
-        "---:",
-        "---:",
-        "---:",
-    ]
-
-    markdown_rows = [
-        "| " + " | ".join(headers) + " |",
-        "| " + " | ".join(aligns) + " |",
-    ]
-
-    cumulative_total = 0.0
-    boundary_inserted = False
-    price_missing = False
-
-    for s in data:
-        if s.current_price is None:
-            price_missing = True
-        else:
-            stock_cost = s.current_price * 100
-            # Boundary logic (only if all preceding prices are known)
-            if (
-                not boundary_inserted
-                and not price_missing
-                and (cumulative_total + stock_cost) > NISA_GROWTH_LIMIT_JPY
-            ):
-                cum_text = f"**↑ 累計240万円ライン (ここまでの累計: {int(cumulative_total):,}円)**"
-                boundary_row = [
-                    "---",
-                    cum_text,
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                ]
-                markdown_rows.append("| " + " | ".join(boundary_row) + " |")
-                boundary_inserted = True
-
-            if not price_missing:
-                cumulative_total += stock_cost
-
-        row_cells = [
-            s.ticker,
-            s.name,
-            s.market,
-            "〇" if s.is_jpx400 else "-",  # noqa: RUF001
-            s.sector,
-            format_cell(s.current_price, "times"),
-            format_market_cap(s.market_cap),
-            format_cell(s.roe, "percent"),
-            format_cell(s.roic, "percent"),
-            format_cell(s.dividend_yield, "percent"),
-            format_cell(s.peg_ratio, "times"),
-            format_cell(s.div_growth_3y, "percent"),
-            format_cell(s.predicted_per, "times"),
-            format_cell(s.pbr, "times"),
-            format_cell(s.relative_52w, "percent_1d"),
-            format_cell(s.payout_ratio, "percent_1d"),
-            format_cell(s.payout_ratio_total, "percent_1d"),
-            str(s.score),
-        ]
-        markdown_rows.append("| " + " | ".join(row_cells) + " |")
-
-    return "\n".join(markdown_rows)
+    return render_markdown_table(
+        data=data,
+        columns=_get_jp_columns(),
+        boundary_limit=NISA_GROWTH_LIMIT_JPY,
+        cost_calculator=_calc_jp_stock_cost,
+        boundary_label_generator=lambda cum: (
+            f"↑ 累計240万円ライン (ここまでの累計: {int(cum):,}円)"
+        ),
+    )
 
 
 def save_csv_report_to_markdown(
     data: list[CSVStockData],
     output_dir: Path = Path("output"),
 ) -> Path:
-    """Save stock analysis results to a markdown table file with JST timestamp.
-
-    Args:
-        data: List of CSVStockData models (sorted by score)
-        output_dir: Output directory path
-
-    Returns:
-        Path to the saved markdown file
-    """
-    output_dir.mkdir(parents=True, exist_ok=True)
-    today = datetime.now(JST).strftime("%Y%m%d")
-    output_file = output_dir / f"csv_{today}.md"
-
+    """Save stock analysis results to a markdown table file with JST timestamp."""
     table_content = format_markdown_table(data)
-    header_text = (
-        f"# CSV Stock Analysis Watchlist - {datetime.now(JST).strftime('%Y-%m-%d')}\n\n"
+    return save_markdown_report(
+        table_content=table_content,
+        title="CSV Stock Analysis Watchlist",
+        prefix="csv",
+        output_dir=output_dir,
     )
-    full_content = header_text + table_content + "\n"
-
-    output_file.write_text(full_content, encoding="utf-8")
-    return output_file
 
 
 def create_rich_table(
     data: list[CSVStockData],
-    title: str = "CSV Stock Watchlist (350 pts Max)",
+    title: str = "CSV Stock Watchlist (330 pts Max)",
 ) -> Table:
     """Create a Rich Table for terminal display with 2.4M JPY line."""
-    table = Table(title=title, box=box.SIMPLE_HEAVY)
-    table.add_column("コード", style="bold")
-    table.add_column("会社名")
-    table.add_column("市場")
-    table.add_column("JPX400", justify="center")
-    table.add_column("業種")
-    table.add_column("直近終値", justify="right")
-    table.add_column("時価総額", justify="right")
-    table.add_column("実績ROE", justify="right")
-    table.add_column("ROIC", justify="right")
-    table.add_column("予想配当%", justify="right")
-    table.add_column("予想PEG", justify="right")
-    table.add_column("3年配当成長", justify="right")
-    table.add_column("予想PER", justify="right")
-    table.add_column("PBR", justify="right")
-    table.add_column("52週水準", justify="right")
-    table.add_column("配当性向", justify="right")
-    table.add_column("総還元性向", justify="right")
-    table.add_column("スコア", justify="right")
+    rich_columns = _get_jp_rich_columns()
+    # Format JPX400 flag in Rich
+    for c in rich_columns:
+        if c.header == "JPX400":
+            c.get_value = (
+                lambda s: "[bold green]〇[/]" if s.is_jpx400 else "-"  # noqa: RUF001
+            )
 
-    cumulative_total = 0.0
-    boundary_inserted = False
-    price_missing = False
-
-    for s in data:
-        if s.current_price is None:
-            price_missing = True
-        else:
-            stock_cost = s.current_price * 100
-            # Boundary limit line in Rich (only if all preceding prices are known)
-            if (
-                not boundary_inserted
-                and not price_missing
-                and (cumulative_total + stock_cost) > NISA_GROWTH_LIMIT_JPY
-            ):
-                rich_cum_text = f"[bold yellow]↑ 累計240万円ライン (ここまでの累計: {int(cumulative_total):,}円)[/]"
-                table.add_row(
-                    "---",
-                    rich_cum_text,
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                    "---",
-                )
-                boundary_inserted = True
-
-            if not price_missing:
-                cumulative_total += stock_cost
-
-        table.add_row(
-            s.ticker,
-            s.name,
-            s.market,
-            "[bold green]〇[/]" if s.is_jpx400 else "-",  # noqa: RUF001
-            s.sector,
-            format_cell(s.current_price, "times"),
-            format_market_cap(s.market_cap),
-            format_cell(s.roe, "percent"),
-            format_cell(s.roic, "percent"),
-            format_cell(s.dividend_yield, "percent"),
-            format_cell(s.peg_ratio, "times"),
-            format_cell(s.div_growth_3y, "percent"),
-            format_cell(s.predicted_per, "times"),
-            format_cell(s.pbr, "times"),
-            format_cell(s.relative_52w, "percent_1d"),
-            format_cell(s.payout_ratio, "percent_1d"),
-            format_cell(s.payout_ratio_total, "percent_1d"),
-            str(s.score),
-        )
-
-    return table
+    return render_rich_table(
+        data=data,
+        columns=rich_columns,
+        title=title,
+        boundary_limit=NISA_GROWTH_LIMIT_JPY,
+        cost_calculator=_calc_jp_stock_cost,
+        boundary_rich_label_generator=lambda cum: (
+            f"[bold yellow]↑ 累計240万円ライン (ここまでの累計: {int(cum):,}円)[/]"
+        ),
+    )
 
 
 # Backwards compatibility aliases

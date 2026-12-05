@@ -5,10 +5,16 @@ ruff = "latest"
 ty = "latest"
 uv = "latest"
 
+[env]
+_.file = ".env"
+
 [tasks]
 "fmt" = "ruff format ."
 "lint" = "ruff check --fix ."
 "type" = "ty check"
-"test" = "pytest"
+"test" = "uv run pytest"
 "all" = { depends = ["fmt", "lint", "type", "test"] }
-"analyze" = "uv run python main.py"
+"analyze-jp" = "uv run python main.py"
+"analyze-us" = "uv run python -m jpstock_watchlist.us_cli"
+"analyze-all" = { depends = ["analyze-jp", "analyze-us"] }
+"analyze" = { depends = ["analyze-jp"] }

@@ -1,15 +1,16 @@
 """CLI entry point for Japanese stock screening analysis."""
 
 import argparse
+from pathlib import Path
 
 from rich.console import Console
 
-from jpstock_watchlist.config import settings
-from jpstock_watchlist.csv_analyzer import load_and_analyze_csv
-from jpstock_watchlist.formatter import create_rich_table, save_csv_report_to_markdown
+from .config import settings
+from .csv_analyzer import load_and_analyze_csv
+from .formatter import create_rich_table, save_csv_report_to_markdown
 
 
-def parse_args() -> str:
+def parse_args() -> tuple[str, Path]:
     """Parse command line arguments."""
     parser = argparse.ArgumentParser(
         description="Analyze brokerage stock list CSV and calculate investment scores."
@@ -22,10 +23,17 @@ def parse_args() -> str:
             "input/ directory will be used."
         ),
     )
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default=str(settings.output_dir),
+        help="Directory to save the markdown report (default: output).",
+    )
     args = parser.parse_args()
+    output_dir = Path(args.output_dir)
 
     if args.input:
-        return args.input
+        return args.input, output_dir
 
     # Auto-selection logic: Find latest csv in input/
     input_dir = settings.input_dir
@@ -36,8 +44,15 @@ def parse_args() -> str:
         )
         raise SystemExit(1)
 
+    jpx_resolved = settings.jpx400_file.resolve()
     csv_files = sorted(
-        [p for p in input_dir.glob("*.csv") if p.name != "screener_result.csv"],
+        [
+            p
+            for p in input_dir.glob("*.csv")
+            if p.name != "screener_result.csv"
+            and p.name != settings.jpx400_file.name
+            and p.resolve() != jpx_resolved
+        ],
         key=lambda p: p.name,
         reverse=True,
     )
@@ -49,16 +64,18 @@ def parse_args() -> str:
         raise SystemExit(1)
 
     selected_file = csv_files[0]
-    return str(selected_file)
+    return str(selected_file), output_dir
 
 
 def main() -> None:
     """Execute CSV analysis batch and output results."""
-    input_file = parse_args()
+    input_file, output_dir = parse_args()
     console = Console()
 
     try:
-        analyzed_data = load_and_analyze_csv(input_file)
+        analyzed_data = load_and_analyze_csv(
+            input_file, jpx400_filepath=settings.jpx400_file
+        )
     except Exception as e:
         err_console = Console(stderr=True)
         err_console.print(f"[bold red]Error parsing CSV file:[/] {e}")
@@ -72,9 +89,7 @@ def main() -> None:
     console.print(table)
 
     # Save output to Markdown file
-    output_file = save_csv_report_to_markdown(
-        analyzed_data, output_dir=settings.output_dir
-    )
+    output_file = save_csv_report_to_markdown(analyzed_data, output_dir=output_dir)
     console.print(f"[blue]Saved CSV report to:[/] {output_file}")
 
 

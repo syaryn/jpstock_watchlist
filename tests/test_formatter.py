@@ -128,5 +128,5 @@ def test_create_rich_table() -> None:
         make_dummy_stock("6861.T", 10000.0, 280),
     ]
     table = create_rich_table(data)
-    assert table.title == "CSV Stock Watchlist (350 pts Max)"
+    assert table.title == "CSV Stock Watchlist (330 pts Max)"
     assert len(table.rows) == 3  # Stock 1, Boundary line, Stock 2
