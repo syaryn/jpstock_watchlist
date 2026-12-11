@@ -91,24 +91,27 @@ def test_main_error_handling() -> None:
         main()
 
 
-def test_parse_args_ignores_custom_jpx400_file(tmp_path: Path) -> None:
-    """Test that parse_args ignores custom jpx400 file in input directory."""
+def test_parse_args_ignores_custom_jpx_files(tmp_path: Path) -> None:
+    """Test that parse_args ignores custom jpx400 and mid/small files in input directory."""
     custom_jpx = tmp_path / "custom_jpx_index.csv"
+    custom_mid_small = tmp_path / "custom_jpx_mid_small.csv"
     screening_csv = tmp_path / "screening_20260101.csv"
     custom_jpx.write_text("コード,会社名\n", encoding="utf-8")
+    custom_mid_small.write_text("コード,会社名\n", encoding="utf-8")
     screening_csv.write_text("コード,会社名\n", encoding="utf-8")
 
     with (
         patch("sys.argv", ["jpstock"]),
         patch("jpstock_watchlist.cli.settings.input_dir", tmp_path),
         patch("jpstock_watchlist.cli.settings.jpx400_file", custom_jpx),
+        patch("jpstock_watchlist.cli.settings.jpx_mid_small_file", custom_mid_small),
     ):
         input_file, _ = parse_args()
         assert input_file == str(screening_csv)
 
 
-def test_main_passes_jpx400_file(tmp_path: Path) -> None:
-    """Test that main passes settings.jpx400_file to load_and_analyze_csv."""
+def test_main_passes_jpx_files(tmp_path: Path) -> None:
+    """Test that main passes settings.jpx400_file and jpx_mid_small_file to load_and_analyze_csv."""
     csv_file = tmp_path / "test.csv"
     csv_file.write_text("コード,会社名\n", encoding="utf-8")
 
@@ -127,3 +130,4 @@ def test_main_passes_jpx400_file(tmp_path: Path) -> None:
         from jpstock_watchlist.cli import settings
 
         assert kwargs.get("jpx400_filepath") == settings.jpx400_file
+        assert kwargs.get("jpx_mid_small_filepath") == settings.jpx_mid_small_file

@@ -9,6 +9,7 @@ from jpstock_watchlist.csv_analyzer import (
     get_market_cap_bonus,
     load_and_analyze_csv,
     load_jpx400_tickers,
+    load_jpx_mid_small_tickers,
     read_csv_with_fallback,
 )
 from jpstock_watchlist.models import CSVStockData
@@ -161,6 +162,15 @@ def test_load_jpx400_tickers():
     assert len(tickers) > 0
     assert "7203" in tickers
     assert "7203.T" in tickers
+
+
+def test_load_jpx_mid_small_tickers():
+    tickers = load_jpx_mid_small_tickers("input/jpx_nikkei_mid_small_weight_jp.csv")
+    assert len(tickers) > 0
+    assert "1407" in tickers
+    assert "1407.T" in tickers
+    assert "166A" in tickers
+    assert "166A.T" in tickers
 
 
 def test_load_and_analyze_csv():

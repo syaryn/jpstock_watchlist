@@ -44,17 +44,21 @@ def parse_args() -> tuple[str, Path]:
         )
         raise SystemExit(1)
 
-    jpx_resolved = settings.jpx400_file.resolve()
+    jpx400_resolved = settings.jpx400_file.resolve()
+    jpx_mid_small_resolved = settings.jpx_mid_small_file.resolve()
     excluded_names = {
         "screener_result.csv",
         "jpx_nikkei_index_400_weight_jp.csv",
+        "jpx_nikkei_mid_small_weight_jp.csv",
         settings.jpx400_file.name,
+        settings.jpx_mid_small_file.name,
     }
+    excluded_paths = {jpx400_resolved, jpx_mid_small_resolved}
     csv_files = sorted(
         [
             p
             for p in input_dir.glob("*.csv")
-            if p.name not in excluded_names and p.resolve() != jpx_resolved
+            if p.name not in excluded_names and p.resolve() not in excluded_paths
         ],
         key=lambda p: p.name,
         reverse=True,
@@ -77,7 +81,9 @@ def main() -> None:
 
     try:
         analyzed_data = load_and_analyze_csv(
-            input_file, jpx400_filepath=settings.jpx400_file
+            input_file,
+            jpx400_filepath=settings.jpx400_file,
+            jpx_mid_small_filepath=settings.jpx_mid_small_file,
         )
     except Exception as e:
         err_console = Console(stderr=True)

@@ -18,6 +18,14 @@ class Settings:
             os.getenv("JPX400_FILE", "input/jpx_nikkei_index_400_weight_jp.csv")
         )
     )
+    jpx_mid_small_file: Path = field(
+        default_factory=lambda: Path(
+            os.getenv(
+                "JPX_MID_SMALL_FILE",
+                "input/jpx_nikkei_mid_small_weight_jp.csv",
+            )
+        )
+    )
     us_tickers_file: Path = field(
         default_factory=lambda: Path(
             os.getenv("US_TICKERS_FILE", "input/us_tickers.txt")

@@ -40,6 +40,7 @@ class CSVStockData(BaseStockData):
 
     ev_ebitda: float | None = None  # EV/EBITDA
     is_jpx400: bool = False
+    is_jpx_mid_small: bool = False
 
 
 @dataclass(slots=True)

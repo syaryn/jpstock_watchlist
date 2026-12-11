@@ -34,6 +34,24 @@ def format_market_cap(value: float | str | None) -> str:
     return f"{value:,.0f}円"
 
 
+def _format_jpx_status(s: CSVStockData) -> str:
+    """Format JPX index membership symbol (JPX400, Mid/Small, or neither)."""
+    if s.is_jpx400:
+        return "〇"  # noqa: RUF001
+    if s.is_jpx_mid_small:
+        return "△"
+    return "-"
+
+
+def _format_jpx_rich_status(s: CSVStockData) -> str:
+    """Format JPX index membership with Rich markup."""
+    if s.is_jpx400:
+        return "[bold green]〇[/]"  # noqa: RUF001
+    if s.is_jpx_mid_small:
+        return "[bold yellow]△[/]"
+    return "-"
+
+
 def _get_jp_columns() -> list[ColumnDef]:
     """Return standard column definitions for Japanese stock watchlist."""
     return [
@@ -41,8 +59,8 @@ def _get_jp_columns() -> list[ColumnDef]:
         ColumnDef("会社名", lambda s: s.name, ":---", "left"),
         ColumnDef("市場", lambda s: s.market, ":---", "left"),
         ColumnDef(
-            "JPX400",
-            lambda s: "〇" if s.is_jpx400 else "-",  # noqa: RUF001
+            "JPX",
+            _format_jpx_status,
             ":---",
             "center",
         ),
@@ -195,12 +213,10 @@ def create_rich_table(
 ) -> Table:
     """Create a Rich Table for terminal display with 2.4M JPY line."""
     rich_columns = _get_jp_rich_columns()
-    # Format JPX400 flag in Rich
+    # Format JPX flag in Rich
     for c in rich_columns:
-        if c.header == "JPX400":
-            c.get_value = (
-                lambda s: "[bold green]〇[/]" if s.is_jpx400 else "-"  # noqa: RUF001
-            )
+        if c.header == "JPX":
+            c.get_value = _format_jpx_rich_status
 
     return render_rich_table(
         data=data,

@@ -35,7 +35,11 @@ def test_format_cell() -> None:
 
 
 def make_dummy_stock(
-    ticker: str, price: float, score: int, is_jpx400: bool = False
+    ticker: str,
+    price: float,
+    score: int,
+    is_jpx400: bool = False,
+    is_jpx_mid_small: bool = False,
 ) -> CSVStockData:
     return CSVStockData(
         ticker=ticker,
@@ -56,6 +60,7 @@ def make_dummy_stock(
         payout_ratio=35.0,
         score=score,
         is_jpx400=is_jpx400,
+        is_jpx_mid_small=is_jpx_mid_small,
     )
 
 
@@ -64,16 +69,20 @@ def test_format_markdown_table_with_boundary() -> None:
     # Stock 2: 10,000 JPY * 100 = 1,000,000 JPY (Total: 2.5M > 2.4M -> triggers boundary!)
     # Stock 3: 5,000 JPY * 100 = 500,000 JPY
     data = [
-        make_dummy_stock("7203.T", 15000.0, 300, is_jpx400=True),
-        make_dummy_stock("6861.T", 10000.0, 280),
+        make_dummy_stock("7203.T", 15000.0, 300, is_jpx400=True, is_jpx_mid_small=True),
+        make_dummy_stock("1407.T", 10000.0, 280, is_jpx_mid_small=True),
         make_dummy_stock("8035.T", 5000.0, 260),
     ]
 
     table_md = format_markdown_table(data)
+    assert "| JPX |" in table_md
+    assert "| JPX400 |" not in table_md
     assert "7203.T" in table_md
-    assert "6861.T" in table_md
+    assert "1407.T" in table_md
     assert "8035.T" in table_md
-    assert "〇" in table_md  # noqa: RUF001
+    assert "| 〇 |" in table_md  # noqa: RUF001
+    assert "| △ |" in table_md
+    assert "| - |" in table_md
     assert "累計240万円ライン" in table_md
     assert "ここまでの累計: 1,500,000円" in table_md
 
@@ -125,8 +134,10 @@ def test_save_csv_report_to_markdown(tmp_path: Path) -> None:
 def test_create_rich_table() -> None:
     data = [
         make_dummy_stock("7203.T", 20000.0, 300, is_jpx400=True),
-        make_dummy_stock("6861.T", 10000.0, 280),
+        make_dummy_stock("1407.T", 10000.0, 280, is_jpx_mid_small=True),
+        make_dummy_stock("6861.T", 5000.0, 260),
     ]
     table = create_rich_table(data)
     assert table.title == "CSV Stock Watchlist (330 pts Max)"
-    assert len(table.rows) == 3  # Stock 1, Boundary line, Stock 2
+    assert any(col.header == "JPX" for col in table.columns)
+    assert len(table.rows) == 4  # Stock 1, Boundary line, Stock 2, Stock 3

@@ -104,10 +104,8 @@ def calculate_relative_scores_csv(
     return calculate_relative_scores(data)
 
 
-def load_jpx400_tickers(
-    filepath: str | Path = Path("input/jpx_nikkei_index_400_weight_jp.csv"),
-) -> set[str]:
-    """Load JPX400 stock codes from a CSV file into a set of codes/tickers."""
+def load_jpx_tickers(filepath: str | Path) -> set[str]:
+    """Load stock codes from a JPX index CSV file into a set of codes/tickers."""
     path = Path(filepath)
     if not path.exists():
         return set()
@@ -137,6 +135,20 @@ def load_jpx400_tickers(
     return codes
 
 
+def load_jpx400_tickers(
+    filepath: str | Path = Path("input/jpx_nikkei_index_400_weight_jp.csv"),
+) -> set[str]:
+    """Load JPX400 stock codes from a CSV file into a set of codes/tickers."""
+    return load_jpx_tickers(filepath)
+
+
+def load_jpx_mid_small_tickers(
+    filepath: str | Path = Path("input/jpx_nikkei_mid_small_weight_jp.csv"),
+) -> set[str]:
+    """Load JPX Mid/Small stock codes from a CSV file into a set of codes/tickers."""
+    return load_jpx_tickers(filepath)
+
+
 def read_csv_with_fallback(
     path: Path,
 ) -> tuple[list[str], list[dict[str, str]]]:
@@ -163,6 +175,9 @@ def read_csv_with_fallback(
 def load_and_analyze_csv(
     filepath: str,
     jpx400_filepath: str | Path = Path("input/jpx_nikkei_index_400_weight_jp.csv"),
+    jpx_mid_small_filepath: str | Path = Path(
+        "input/jpx_nikkei_mid_small_weight_jp.csv"
+    ),
 ) -> list[CSVStockData]:
     """Parse stock analysis CSV and calculate overall scores."""
     path = Path(filepath)
@@ -170,6 +185,7 @@ def load_and_analyze_csv(
         raise FileNotFoundError(f"CSV file not found: {filepath}")
 
     jpx400_codes = load_jpx400_tickers(jpx400_filepath)
+    jpx_mid_small_codes = load_jpx_mid_small_tickers(jpx_mid_small_filepath)
 
     fieldnames, rows = read_csv_with_fallback(path)
 
@@ -310,6 +326,9 @@ def load_and_analyze_csv(
         total_score = s["base_score"] + s["rel_score"] + s["market_cap_bonus"]
         code_raw = s["ticker"].split(".")[0]
         is_jpx400 = (s["ticker"] in jpx400_codes) or (code_raw in jpx400_codes)
+        is_jpx_mid_small = (s["ticker"] in jpx_mid_small_codes) or (
+            code_raw in jpx_mid_small_codes
+        )
 
         # Build CSVStockData
         results.append(
@@ -335,6 +354,7 @@ def load_and_analyze_csv(
                 net_cash_multiple=s.get("net_cash_multiple"),
                 score=total_score,
                 is_jpx400=is_jpx400,
+                is_jpx_mid_small=is_jpx_mid_small,
             )
         )
 
