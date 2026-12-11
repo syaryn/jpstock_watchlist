@@ -45,13 +45,16 @@ def parse_args() -> tuple[str, Path]:
         raise SystemExit(1)
 
     jpx_resolved = settings.jpx400_file.resolve()
+    excluded_names = {
+        "screener_result.csv",
+        "jpx_nikkei_index_400_weight_jp.csv",
+        settings.jpx400_file.name,
+    }
     csv_files = sorted(
         [
             p
             for p in input_dir.glob("*.csv")
-            if p.name != "screener_result.csv"
-            and p.name != settings.jpx400_file.name
-            and p.resolve() != jpx_resolved
+            if p.name not in excluded_names and p.resolve() != jpx_resolved
         ],
         key=lambda p: p.name,
         reverse=True,

@@ -105,7 +105,7 @@ def calculate_relative_scores_csv(
 
 
 def load_jpx400_tickers(
-    filepath: str | Path = Path("input/screener_result.csv"),
+    filepath: str | Path = Path("input/jpx_nikkei_index_400_weight_jp.csv"),
 ) -> set[str]:
     """Load JPX400 stock codes from a CSV file into a set of codes/tickers."""
     path = Path(filepath)
@@ -162,7 +162,7 @@ def read_csv_with_fallback(
 
 def load_and_analyze_csv(
     filepath: str,
-    jpx400_filepath: str | Path = Path("input/screener_result.csv"),
+    jpx400_filepath: str | Path = Path("input/jpx_nikkei_index_400_weight_jp.csv"),
 ) -> list[CSVStockData]:
     """Parse stock analysis CSV and calculate overall scores."""
     path = Path(filepath)

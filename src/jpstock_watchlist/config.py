@@ -15,7 +15,7 @@ class Settings:
     )
     jpx400_file: Path = field(
         default_factory=lambda: Path(
-            os.getenv("JPX400_FILE", "input/screener_result.csv")
+            os.getenv("JPX400_FILE", "input/jpx_nikkei_index_400_weight_jp.csv")
         )
     )
     us_tickers_file: Path = field(

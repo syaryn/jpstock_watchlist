@@ -157,7 +157,7 @@ def test_calculate_base_score_csv():
 
 
 def test_load_jpx400_tickers():
-    tickers = load_jpx400_tickers("input/screener_result.csv")
+    tickers = load_jpx400_tickers("input/jpx_nikkei_index_400_weight_jp.csv")
     assert len(tickers) > 0
     assert "7203" in tickers
     assert "7203.T" in tickers
